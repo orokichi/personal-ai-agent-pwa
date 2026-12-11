@@ -1,0 +1,263 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#1e2230" />
+  <title>Personal AI Agent</title>
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png" />
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <header class="top-bar">
+      <div class="brand">
+        <div class="brand-badge" aria-hidden="true">✦</div>
+        <div>
+          <h1 class="brand-title">Personal AI Agent</h1>
+          <p class="brand-subtitle">Chromebook 自律型ワークスペース PWA</p>
+        </div>
+      </div>
+
+      <div class="status-actions">
+        <button id="folderChipBtn" class="m3-chip" type="button" title="ローカル作業フォルダを選択・再許可">
+          <span class="chip-dot" id="folderDot"></span>
+          <span id="folderChipLabel">フォルダ未接続</span>
+        </button>
+
+        <button id="githubChipBtn" class="m3-chip" type="button" title="GitHub アカウント設定">
+          <img id="githubAvatar" class="chip-avatar hidden" alt="" />
+          <span class="chip-dot" id="githubDot"></span>
+          <span id="githubChipLabel">GitHub 未ログイン</span>
+        </button>
+
+        <button id="installPwaBtn" class="m3-tonal-btn hidden" type="button">
+          アプリをインストール
+        </button>
+
+        <button id="clearChatBtn" class="m3-icon-btn" type="button" title="会話履歴をクリア" aria-label="会話履歴をクリア">
+          🗑️
+        </button>
+
+        <button id="openSettingsBtn" class="m3-icon-btn" type="button" title="設定・テーマ・API" aria-label="設定を開く">
+          ⚙️
+        </button>
+      </div>
+    </header>
+
+    <main id="chatStream" class="chat-stream" aria-live="polite">
+      <section id="welcomeCard" class="welcome-card">
+        <div class="welcome-eyebrow">MATERIAL 3 EXPRESSIVE · CLIENT-SIDE AGENT</div>
+        <h2>あなた専用の自律型 AI エージェント</h2>
+        <p>
+          Chromebook のローカルフォルダ操作（File System Access API）と GitHub 連携、ブラウザ内メモリを組み合わせ、サーバー代ゼロで動作します。
+        </p>
+
+        <div class="setup-checklist">
+          <div class="check-item" id="checkApi">
+            <span class="check-badge">1</span>
+            <div>
+              <strong>Gemini API キーを設定</strong>
+              <span>右上の ⚙️ から無料枠の API キーを入力</span>
+            </div>
+          </div>
+          <div class="check-item" id="checkFolder">
+            <span class="check-badge">2</span>
+            <div>
+              <strong>ローカルフォルダを接続</strong>
+              <span>上部の「フォルダ未接続」から作業フォルダを許可</span>
+            </div>
+          </div>
+          <div class="check-item" id="checkGithub">
+            <span class="check-badge">3</span>
+            <div>
+              <strong>GitHub アカウント連携（任意）</strong>
+              <span>⚙️ から PAT または OAuth でログイン</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="prompt-chips">
+          <button class="suggestion-chip" type="button" data-prompt="接続したローカルフォルダの中身を確認して、概要をわかりやすくまとめてください。">
+            📁 ローカルフォルダの中身を分析
+          </button>
+          <button class="suggestion-chip" type="button" data-prompt="GitHub の自分のリポジトリ一覧を確認して、最近更新したリポジトリを教えてください。">
+            🐙 GitHub リポジトリを確認
+          </button>
+          <button class="suggestion-chip" type="button" data-prompt="ローカルフォルダに今日の学習メモ用テンプレート today_note.md を作成して保存してください。">
+            ✍️ メモファイルを自動作成
+          </button>
+          <button class="suggestion-chip" type="button" data-prompt="私は高校生で、学校では Chromebook を使ってアプリ開発や勉強をしています。このことを記憶に保存してください。">
+            🧠 エージェントに自己紹介を記憶
+          </button>
+        </div>
+      </section>
+    </main>
+
+    <footer class="composer-wrap">
+      <form id="composerForm" class="composer-box">
+        <textarea
+          id="promptInput"
+          rows="1"
+          placeholder="AI エージェントにやりたいことを指示する（例：フォルダ内のメモを整理して GitHub に保存して）"
+        ></textarea>
+        <div class="composer-actions">
+          <span id="agentStateBadge" class="agent-state hidden">実行中…</span>
+          <button id="stopBtn" class="m3-danger-btn hidden" type="button">停止</button>
+          <button id="sendBtn" class="m3-fab" type="submit" aria-label="送信">
+            送信 ↗
+          </button>
+        </div>
+      </form>
+    </footer>
+  </div>
+
+  <!-- 設定 & GitHubログイン & テーマモーダル -->
+  <dialog id="settingsDialog" class="m3-dialog">
+    <form method="dialog" class="dialog-inner" id="settingsForm">
+      <div class="dialog-header">
+        <div>
+          <h2>設定・GitHub 連携・テーマ</h2>
+          <p class="dialog-sub">API キーやトークンはお使いのブラウザ内（localStorage）にのみ保存されます。</p>
+        </div>
+        <button id="closeSettingsBtn" class="m3-icon-btn" type="button" aria-label="閉じる">✕</button>
+      </div>
+
+      <div class="settings-sections">
+        <section class="settings-card">
+          <h3>🤖 AI モデル設定（Gemini API 無料枠対応）</h3>
+          <label class="field">
+            <span>Gemini API キー</span>
+            <input id="geminiApiKeyInput" type="password" placeholder="AIza..." autocomplete="off" />
+          </label>
+          <p class="hint">
+            <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer">Google AI Studio</a> から無料で取得できます。
+          </p>
+
+          <div class="field-row">
+            <label class="field">
+              <span>モデル名</span>
+              <input id="geminiModelInput" type="text" value="gemini-2.5-flash" />
+            </label>
+            <label class="field">
+              <span>最大自律ステップ数</span>
+              <input id="maxStepsInput" type="number" min="1" max="20" value="10" />
+            </label>
+          </div>
+
+          <label class="switch-row">
+            <div>
+              <strong>セーフモード（書き込み前に確認）</strong>
+              <p class="hint">ファイル作成・削除や GitHub コミット・Issue 作成前に確認ダイアログを表示します。</p>
+            </div>
+            <input id="safeModeInput" type="checkbox" checked />
+          </label>
+
+          <label class="field">
+            <span>カスタム指示（任意）</span>
+            <textarea id="systemPromptInput" rows="2" placeholder="例：中学生・高校生にもわかる言葉で、コードの解説も添えて回答してください。"></textarea>
+          </label>
+        </section>
+
+        <section class="settings-card">
+          <h3>🐙 GitHub ログイン & 連携</h3>
+          <div id="githubAccountBox" class="github-status-box">
+            未ログインです。下のどちらかの方法でログインできます。
+          </div>
+
+          <div class="sub-card">
+            <h4>方法 A：Personal Access Token（最速・サーバー不要）</h4>
+            <p class="hint">自分専用ですぐ使うなら Fine-grained PAT（<code>repo</code> / <code>Contents</code> 権限）を入力するだけで連携できます。</p>
+            <div class="inline-action">
+              <input id="githubPatInput" type="password" placeholder="github_pat_... または ghp_..." autocomplete="off" />
+              <button id="githubPatLoginBtn" class="m3-tonal-btn" type="button">トークンでログイン</button>
+            </div>
+          </div>
+
+          <div class="sub-card">
+            <h4>方法 B：GitHub OAuth ログイン（公開アプリ向け）</h4>
+            <p class="hint">同梱の <code>cloudflare-worker-oauth.js</code> を無料デプロイするとワンクリックログインが動きます。</p>
+            <div class="field-row">
+              <label class="field">
+                <span>OAuth Client ID</span>
+                <input id="oauthClientIdInput" type="text" placeholder="Ov23li..." />
+              </label>
+              <label class="field">
+                <span>トークン交換プロキシ URL</span>
+                <input id="oauthProxyUrlInput" type="url" placeholder="https://xxx.workers.dev" />
+              </label>
+            </div>
+            <div class="inline-action">
+              <button id="githubOAuthBtn" class="m3-filled-btn" type="button">GitHub アカウントでログイン</button>
+              <button id="githubLogoutBtn" class="m3-outline-btn hidden" type="button">ログアウト</button>
+            </div>
+          </div>
+        </section>
+
+        <section class="settings-card">
+          <h3>🎨 Material 3 Expressive テーマ（端末カラー対応）</h3>
+          <div class="field-row">
+            <label class="field">
+              <span>明暗モード</span>
+              <select id="themeModeSelect">
+                <option value="auto">端末に合わせる（自動）</option>
+                <option value="light">ライト</option>
+                <option value="dark">ダーク</option>
+              </select>
+            </label>
+            <label class="field">
+              <span>カラーソース</span>
+              <select id="themeSourceSelect">
+                <option value="system">端末のアクセントカラーに合わせる</option>
+                <option value="wallpaper">壁紙・画像から色を抽出</option>
+                <option value="custom">カラーを選択</option>
+              </select>
+            </label>
+          </div>
+
+          <div class="theme-tools">
+            <label class="color-picker-wrap">
+              <span>シードカラー</span>
+              <input id="seedColorInput" type="color" value="#4f46e5" />
+            </label>
+
+            <label class="m3-tonal-btn file-btn">
+              🖼️ 壁紙画像から色を抽出
+              <input id="wallpaperInput" type="file" accept="image/*" hidden />
+            </label>
+          </div>
+
+          <div class="swatch-row">
+            <button type="button" class="swatch" data-color="#4f46e5" style="background:#4f46e5" title="Indigo"></button>
+            <button type="button" class="swatch" data-color="#0ea5e9" style="background:#0ea5e9" title="Sky"></button>
+            <button type="button" class="swatch" data-color="#10b981" style="background:#10b981" title="Emerald"></button>
+            <button type="button" class="swatch" data-color="#f59e0b" style="background:#f59e0b" title="Amber"></button>
+            <button type="button" class="swatch" data-color="#ec4899" style="background:#ec4899" title="Pink"></button>
+            <button type="button" class="swatch" data-color="#8b5cf6" style="background:#8b5cf6" title="Violet"></button>
+          </div>
+        </section>
+      </div>
+
+      <div class="dialog-footer">
+        <button id="saveSettingsBtn" class="m3-filled-btn" type="button">設定を保存して閉じる</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- セーフモード確認ダイアログ -->
+  <dialog id="confirmDialog" class="m3-dialog confirm-dialog">
+    <div class="dialog-inner">
+      <h3>実行の確認（セーフモード）</h3>
+      <p id="confirmSummary" class="dialog-sub"></p>
+      <pre id="confirmPayload" class="code-preview"></pre>
+      <div class="dialog-footer">
+        <button id="confirmDenyBtn" class="m3-outline-btn" type="button">キャンセル</button>
+        <button id="confirmAllowBtn" class="m3-filled-btn" type="button">実行を許可</button>
+      </div>
+    </div>
+  </dialog>
+
+  <script type="module" src="./js/app.js"></script>
+</body>
+</html>
